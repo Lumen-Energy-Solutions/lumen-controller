@@ -1,36 +1,48 @@
-# Usa una imagen base de Python
+#############################
+# Etapa 1: Compilar React
+#############################
+FROM node:20-bookworm AS frontend
+
+WORKDIR /app/ui
+
+# Copiar archivos de dependencias
+COPY ui/package*.json ./
+
+# Si usas pnpm
+RUN npm install -g pnpm
+RUN pnpm install
+
+# Copiar el resto del frontend
+COPY ui .
+
+# Compilar
+RUN pnpm build
+
+
+#############################
+# Etapa 2: Backend Python
+#############################
 FROM python:3.9-slim
 
-# Instalar dependencias del sistema
-RUN apt-get update && apt-get install -y curl python3 build-essential libsqlite3-dev
+# Dependencias del sistema
+RUN apt-get update && apt-get install -y \
+    libsqlite3-dev \
+    && rm -rf /var/lib/apt/lists/*
 
-# Instalar Node.js y npm
-RUN curl -fsSL https://deb.nodesource.com/setup_18.x | bash - \
-    && apt-get install -y nodejs \
-    && npm install -g pnpm
-
-# Configurar directorio de trabajo
 WORKDIR /app
 
-# Copiar e instalar dependencias del backend
+# Instalar dependencias de Python
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copiar el código del backend
+# Copiar backend
 COPY . .
 
-# Instalar dependencias del frontend con compilación correcta
-WORKDIR /app/ui
+# Copiar el frontend ya compilado
+COPY --from=frontend /app/ui/dist ./ui/dist
 
-RUN pnpm install --ignore-scripts && pnpm build 
-
-# Volver al directorio del backend
-WORKDIR /app
-
-# Exponer puertos que viene en las variables de entorno
-EXPOSE 1883  
+EXPOSE 1883
 EXPOSE 4173
 EXPOSE 8765
 
-# Ejecutar backend y frontend en paralelo
-CMD ["sh", "-c", "python main.py & pnpm --prefix ui start --host"]
+CMD ["python", "main.py"]
