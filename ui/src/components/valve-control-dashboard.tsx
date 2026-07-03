@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Input } from "@/components/ui/input"
+import { SearchIcon } from "lucide-react"
 import ValveControlCard from "./valve-control-card"
 import { EditValveSheet } from "./edit-valve-sheet"
 import { useWebSocket } from "@/hooks/use-websocket"
@@ -17,19 +19,30 @@ export default function ValveControlDashboard() {
   } = useValveStore(state => state)
   const [editSheetOpen, setEditSheetOpen] = useState(false)
   const [currentValve, setCurrentValve] = useState<IValve | null>(null)
+  const [search, setSearch] = useState("")
   const { sendMessage } = useWebSocket(`ws://${window.location.hostname}:8765/`, (data) => {
     if (data.controlCode === 129 || data.controlCode === 132) {
       updateValveStatus(data.devEui, data.valveStatus === "open", data.lastUpdate)
     }
   });
 
- 
+
   useEffect(() => {
    (async () => {
       await fetchValves()
     }
    )()
   }, [])
+
+  const filteredValves = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    if (!query) return valves
+    return valves.filter((valve) =>
+      [valve.name, valve.location, valve.devEui]
+        .filter(Boolean)
+        .some((field) => field.toLowerCase().includes(query))
+    )
+  }, [valves, search])
 
   const toggleValve = (id: string, valveStatus: boolean) => {
 
@@ -86,6 +99,15 @@ export default function ValveControlDashboard() {
           </div>
         </CardContent>
       </Card>
+      <div className="relative mb-4 max-w-sm">
+        <SearchIcon className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          placeholder="Buscar por nombre, ubicación o devEui..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="pl-8"
+        />
+      </div>
       <Tabs defaultValue="all" className="mb-8">
         <TabsList>
           <TabsTrigger  value="all">Todas las Válvulas</TabsTrigger>
@@ -94,7 +116,7 @@ export default function ValveControlDashboard() {
         </TabsList>
         <TabsContent value="all">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {valves.map((valve) => (
+            {filteredValves.map((valve) => (
               <ValveControlCard
                 key={valve.devEui}
                 valve={valve}
@@ -103,10 +125,13 @@ export default function ValveControlDashboard() {
               />
             ))}
           </div>
+          {filteredValves.length === 0 && (
+            <p className="text-sm text-muted-foreground py-8 text-center">No se encontraron válvulas.</p>
+          )}
         </TabsContent>
         <TabsContent value="active">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {valves
+            {filteredValves
               .filter((valve) => valve.status)
               .map((valve) => (
                 <ValveControlCard
@@ -120,7 +145,7 @@ export default function ValveControlDashboard() {
         </TabsContent>
         <TabsContent value="inactive">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {valves
+            {filteredValves
               .filter((valve) => !valve.status)
               .map((valve) => (
                 <ValveControlCard
@@ -148,4 +173,3 @@ export default function ValveControlDashboard() {
     </div>
   )
 }
-
