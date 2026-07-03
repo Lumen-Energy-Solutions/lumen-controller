@@ -8,21 +8,41 @@ import { EditValveSheet } from "./edit-valve-sheet"
 import { useWebSocket } from "@/hooks/use-websocket"
 import { IValve } from "@/interfaces"
 import {useValveStore} from '@/store/valves.store'
+import { WS_BASE } from "@/lib/api"
 
 export default function ValveControlDashboard() {
   const {
     fetchValves,
     valves,
-    updateValveStatus,
+    patchValve,
     setValves
 
   } = useValveStore(state => state)
   const [editSheetOpen, setEditSheetOpen] = useState(false)
   const [currentValve, setCurrentValve] = useState<IValve | null>(null)
   const [search, setSearch] = useState("")
-  const { sendMessage } = useWebSocket(`ws://${window.location.hostname}:8765/`, (data) => {
+  const { sendMessage } = useWebSocket(`${WS_BASE}/`, (data) => {
+    // Ack: el comando quedó encolado en el LNS (aún no llegó al dispositivo)
+    if (data.commandQueued) {
+      patchValve(data.devEui, {
+        pendingValveStatus: data.pendingValveStatus,
+        commandSentAt: data.commandSentAt,
+        commandResult: "pending",
+        commandResolvedAt: null,
+        isLoading: true,
+      })
+      return
+    }
+    // Telemetría real del dispositivo (reporte periódico cada ~12h)
     if (data.controlCode === 129 || data.controlCode === 132) {
-      updateValveStatus(data.devEui, data.valveStatus === "open", data.lastUpdate)
+      patchValve(data.devEui, {
+        status: data.valveStatus === "open",
+        lastUpdate: data.lastUpdate,
+        pendingValveStatus: data.pendingValveStatus ?? null,
+        commandResult: data.commandResult ?? null,
+        commandResolvedAt: data.commandResolvedAt ?? null,
+        isLoading: data.commandResult === "pending",
+      })
     }
   });
 
@@ -45,20 +65,23 @@ export default function ValveControlDashboard() {
   }, [valves, search])
 
   const toggleValve = (id: string, valveStatus: boolean) => {
-
-    const message = {
-      devEui: id,
-      valveStatus: valveStatus ? "closed" : "open",
-    };
+    const requested = valveStatus ? "closed" : "open";
+    const message = { devEui: id, valveStatus: requested };
 
     try {
-      sendMessage(message);
-      setValves(
-        valves.map((valve) =>
-          valve.devEui === id ? { ...valve, isLoading: true, startedAt: new Date() } : valve
-        )
-      );
-
+      const sent = sendMessage(message);
+      if (sent) {
+        // Optimista: mientras llega el ack del servidor, refleja que el
+        // comando se está encolando (no que ya se aplicó).
+        patchValve(id, {
+          pendingValveStatus: requested,
+          commandResult: "pending",
+          commandSentAt: Date.now(),
+          commandResolvedAt: null,
+          isLoading: true,
+          startedAt: new Date(),
+        })
+      }
     } catch (error) {
       console.error("Error al enviar mensaje WebSocket:", error);
     }

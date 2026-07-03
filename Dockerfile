@@ -3,6 +3,15 @@
 #############################
 FROM node:20-bookworm AS frontend
 
+# Puerto de la API/WebSocket que el frontend compilado debe usar. Default =
+# puertos de producción, así una build sin --build-arg se comporta igual que
+# siempre. Un ambiente de pruebas expuesto en otros puertos de host DEBE
+# pasar estos build-args, o su UI terminará hablando con producción.
+ARG VITE_API_PORT=5000
+ARG VITE_WS_PORT=8765
+ENV VITE_API_PORT=$VITE_API_PORT
+ENV VITE_WS_PORT=$VITE_WS_PORT
+
 WORKDIR /app/ui
 
 # Copiar archivos de dependencias

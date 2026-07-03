@@ -103,6 +103,25 @@ def get_device_by_id(devEui):
         return jsonify({"error": "Dispositivo no encontrado"}), 404
     
 
+# Historial de comandos enviados a una válvula (trazabilidad)
+@app.route("/devices/<string:devEui>/commands", methods=["GET"])
+@jwt_required()
+def get_device_commands(devEui):
+    db = get_database()
+    cursor = db.cursor()
+    cursor.execute(
+        """SELECT id, requestedStatus, sentAt, resolvedAt, result
+           FROM valve_commands WHERE devEui = ? ORDER BY sentAt DESC LIMIT 20""",
+        (devEui,),
+    )
+    rows = cursor.fetchall()
+    db.close()
+    commands = [
+        {"id": r[0], "requestedStatus": r[1], "sentAt": r[2], "resolvedAt": r[3], "result": r[4]}
+        for r in rows
+    ]
+    return jsonify({"commands": commands})
+
 # Ruta protegida para actualizar un dispositivo
 @app.route("/devices", methods=["PATCH"])
 @jwt_required()

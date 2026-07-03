@@ -1,7 +1,7 @@
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
-import { DropletIcon, MapPinIcon, EditIcon, Loader2, Clock } from "lucide-react"
+import { DropletIcon, MapPinIcon, EditIcon, Clock, AlertTriangle, CheckCircle2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { IValve } from "@/interfaces"
@@ -13,7 +13,23 @@ interface ValveControlCardProps {
   onEdit: () => void
 }
 
+function formatRelative(ts?: number | null) {
+  if (!ts) return ""
+  const diffMs = Date.now() - ts
+  const minutes = Math.floor(diffMs / 60000)
+  if (minutes < 1) return "hace instantes"
+  if (minutes < 60) return `hace ${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `hace ${hours} h`
+  const days = Math.floor(hours / 24)
+  return `hace ${days} d`
+}
+
 export default function ValveControlCard({ valve, onToggle, onEdit }: ValveControlCardProps) {
+  const isPending = valve.commandResult === "pending"
+  const isFailed = valve.commandResult === "failed"
+  const isConfirmed = valve.commandResult === "confirmed"
+
   return (
     <Card
       className={`transition-all duration-300 ${valve.status ? "border-sky-500 shadow-sky-100 shadow-md" : "border-gray-200"}`}
@@ -21,11 +37,11 @@ export default function ValveControlCard({ valve, onToggle, onEdit }: ValveContr
       <CardHeader className="pb-2">
         <div className="flex justify-between items-start">
           <div className="flex items-center gap-2">
-           
+
             <CardTitle className="text-lg font-medium">{valve.name}</CardTitle>
           </div>
           <div className="flex items-center gap-2">
-        
+
           {valve.batteryLevel && (
               <Badge variant="default" className="bg-neutral-100 text-neutral-600 text-xs">
                 {parseInt(valve.batteryLevel.toString())}%
@@ -62,12 +78,46 @@ export default function ValveControlCard({ valve, onToggle, onEdit }: ValveContr
 
           </div>
 
-          {valve.isLoading && (
-            <div className="flex items-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin text-gray-600" />
-              <span className="text-xs text-neutral-600">Esperando respuesta...</span>
+          {isPending && (
+            <div className="flex flex-col items-center gap-1 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 text-center max-w-[220px]">
+              <div className="flex items-center gap-2 text-amber-700">
+                <span className="relative flex h-2 w-2 shrink-0">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
+                </span>
+                <Clock className="h-4 w-4" />
+                <span className="text-xs font-medium">
+                  Comando "{valve.pendingValveStatus === "open" ? "Abrir" : "Cerrar"}" en cola
+                </span>
+              </div>
+              <span className="text-[11px] text-amber-600">
+                Se aplicará en el próximo reporte del medidor (hasta 12h). Enviado {formatRelative(valve.commandSentAt)}.
+              </span>
             </div>
           )}
+
+          {isFailed && (
+            <div className="flex flex-col items-center gap-1 bg-red-50 border border-red-200 rounded-md px-3 py-2 text-center max-w-[220px]">
+              <div className="flex items-center gap-2 text-red-700">
+                <AlertTriangle className="h-4 w-4" />
+                <span className="text-xs font-medium">El comando no llegó</span>
+              </div>
+              <span className="text-[11px] text-red-600">
+                El medidor reportó sin cambios en su último aviso.
+              </span>
+              <Button size="sm" variant="destructive" className="mt-1 h-7 text-xs" onClick={onToggle}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+
+          {isConfirmed && (
+            <div className="flex items-center gap-1 text-emerald-600 text-[11px]">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Comando confirmado {formatRelative(valve.commandResolvedAt)}</span>
+            </div>
+          )}
+
           <div className="flex flex-col items-center gap-1">
             <span className="text-3xl font-medium">{valve.waterCount} <span className="text-sm">m³</span></span>
             <span className="text-xs text-muted-foreground">Consumo total</span>
@@ -86,18 +136,12 @@ export default function ValveControlCard({ valve, onToggle, onEdit }: ValveContr
           </div>
           <div className="flex items-center gap-2">
 
-            <div className="relative">
-              <Switch
-                disabled={valve.isLoading}
-
-                checked={valve.status} onCheckedChange={onToggle} className={cn("data-[state=checked]:bg-sky-500", valve.isLoading && "opacity-70 pointer-events-none")} />
-              {valve.isLoading && (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="absolute w-[110%] h-full bg-background/50 rounded-full" />
-                  <Loader2 className="h-3 w-3 animate-spin text-sky-500 z-10" />
-                </div>
-              )}
-            </div>
+            <Switch
+              disabled={isPending}
+              checked={valve.status}
+              onCheckedChange={onToggle}
+              className={cn("data-[state=checked]:bg-sky-500", isPending && "opacity-70 pointer-events-none")}
+            />
 
           </div>
         </div>
@@ -110,4 +154,3 @@ export default function ValveControlCard({ valve, onToggle, onEdit }: ValveContr
     </Card>
   )
 }
-

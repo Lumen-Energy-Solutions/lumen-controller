@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { create } from 'zustand';
+import { API_BASE } from '@/lib/api';
 type LoginResponse = {
   access_token: string;
   is_authenticated: boolean;
@@ -21,7 +22,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   isAuthenticated: false,
   login: async ({ username, password }) => {
     try {
-      const response = await axios.post(`http://${window.location.hostname}:5000/login`, {
+      const response = await axios.post(`${API_BASE}/login`, {
         username,
         password,
       });
@@ -49,7 +50,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
   refreshToken: async ({token}) => {
     try {
-      const response = await axios.post(`http://${window.location.hostname}:5000/refresh`, {}, {
+      const response = await axios.post(`${API_BASE}/refresh`, {}, {
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,

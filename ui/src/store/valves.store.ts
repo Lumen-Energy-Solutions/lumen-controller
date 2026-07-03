@@ -1,22 +1,22 @@
-import { IValve, IValvesPending } from '@/interfaces';
+import { IValve } from '@/interfaces';
 import { create } from 'zustand';
 import axios from 'axios';
+import { API_BASE } from '@/lib/api';
 
 
 interface ValvesStore {
   valves: IValve[];
   fetchValves: () => Promise<void>;
-  updateValveStatus: (id: string, status: boolean, lastUpdate:string) => void;
+  patchValve: (devEui: string, patch: Partial<IValve>) => void;
   setValves: (valves: IValve[]) => void;
 }
 
-export const useValveStore = create<ValvesStore>((set, get) => ({
+export const useValveStore = create<ValvesStore>((set) => ({
   valves: [],
 
   fetchValves: async () => {
-    let valvesPending = JSON.parse(sessionStorage.getItem('valvesPending') || '[]');
     try {
-      const response = await axios.get(`http://${window.location.hostname}:5000/devices`, {
+      const response = await axios.get(`${API_BASE}/devices`, {
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${localStorage.getItem('jwt')}`,
@@ -31,8 +31,12 @@ export const useValveStore = create<ValvesStore>((set, get) => ({
         lastUpdate: valve.lastUpdate,
         batteryLevel: valve.batteryLevel,
         waterCount: parseFloat(valve.waterCount) || 0,
-        isLoading: valvesPending.some((v: IValvesPending) => v.devEui === valve.devEui),
-        startedAt: valvesPending.find((v: IValvesPending) => v.devEui === valve.devEui)?.startedAt ?? null,
+        pendingValveStatus: valve.pendingValveStatus ?? null,
+        commandSentAt: valve.commandSentAt ?? null,
+        commandResult: valve.commandResult ?? null,
+        commandResolvedAt: valve.commandResolvedAt ?? null,
+        isLoading: valve.commandResult === 'pending',
+        startedAt: valve.commandSentAt ? new Date(valve.commandSentAt) : null,
       }));
 
       set({ valves: parsedData });
@@ -42,18 +46,15 @@ export const useValveStore = create<ValvesStore>((set, get) => ({
     }
   },
 
-  updateValveStatus: (id, status, lastUpdate) => {
-
-      set((state) => ({
-        valves: state.valves.map((valve) =>
-          valve.devEui === id ? { ...valve, status, isLoading: false, startedAt: null, lastUpdate} : valve
-        ),
-      }));
-      get();
-  
-
+  // Aplica un parche parcial a una válvula puntual (usado por los mensajes
+  // de WebSocket: ack de comando en cola y telemetría entrante).
+  patchValve: (devEui, patch) => {
+    set((state) => ({
+      valves: state.valves.map((valve) =>
+        valve.devEui === devEui ? { ...valve, ...patch } : valve
+      ),
+    }));
   },
-
 
   setValves: (valves) => set({ valves }),
 }));

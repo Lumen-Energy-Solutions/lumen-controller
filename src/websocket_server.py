@@ -29,7 +29,17 @@ async def websocket_server():
         await asyncio.Future()  # Mantener el servidor en ejecución
 
 async def update_device_valve_status(devEui, valveStatus):
-    """Envía un comando MQTT para actualizar el estado de la válvula."""
+    """Encola un comando de válvula y lo publica hacia el LNS.
+
+    El dispositivo es LoRaWAN Clase A: el comando queda en cola en el LNS
+    y solo se entrega en la ventana de recepción que sigue al próximo
+    uplink del medidor (hasta 12h). Por eso se registra como 'pending' y
+    se resuelve (confirmed/failed) cuando llega ese uplink, comparando el
+    estado reportado contra el solicitado (ver database._resolve_pending_command).
+    """
+    from src.database import record_valve_command
+    sent_at = record_valve_command(devEui, valveStatus)
+
     topic = f"application/{APPLICATION_ID}/device/{devEui}/command/down"
     payload = {
         "devEui": devEui,
@@ -40,7 +50,18 @@ async def update_device_valve_status(devEui, valveStatus):
     # Publicar el mensaje MQTT
     from src.mqtt_client import publish_message
     publish_message(topic, json.dumps(payload))
-    
+
+    # Confirmar a todos los clientes conectados que el comando quedó en cola
+    if websocket_clients:
+        ack = json.dumps({
+            "devEui": devEui,
+            "commandQueued": True,
+            "pendingValveStatus": valveStatus,
+            "commandSentAt": sent_at,
+            "commandResult": "pending",
+        })
+        await asyncio.gather(*(c.send(ack) for c in websocket_clients), return_exceptions=True)
+
 def print_log(message):
     """Imprime un mensaje en la consola."""
     # formato: [HH:MM:SS] mensaje 
